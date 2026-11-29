@@ -1,0 +1,109 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+
+using Application.DTOs;
+using Application.Interfaces;
+using Domain.Entities;
+
+namespace Application.Services;
+
+public class CartService
+{
+    private readonly ICartRepository _cartRepository;
+    private readonly IProductRepository _productRepository;
+
+    public CartService(ICartRepository cartRepository, IProductRepository productRepository)
+    {
+        _cartRepository = cartRepository;
+        _productRepository = productRepository;
+    }
+
+    public async Task<CartDto> GetCartAsync(int userId)
+    {
+        List<CartItem> items = await _cartRepository.GetByUserAsync(userId);
+        List<CartItemDto> lines = items.Select(ToItemDto).ToList();
+        decimal total = lines.Sum(l => l.LineTotal);
+
+        return new CartDto(lines, total);
+    }
+
+    public async Task<CartItemDto?> AddAsync(int userId, AddToCartDto input)
+    {
+        Product? product = await _productRepository.GetActiveByIdAsync(input.ProductId);
+        if (product == null)
+            return null;
+
+        CartItem? item = await _cartRepository.GetByUserAndProductAsync(userId, product.Id);
+        int newQuantity = (item?.Quantity ?? 0) + input.Quantity;
+        CheckStock(product, newQuantity);
+
+        if (item == null)
+        {
+            item = new CartItem
+            {
+                UserId = userId,
+                ProductId = product.Id,
+                Quantity = newQuantity
+            };
+            await _cartRepository.AddAsync(item);
+        }
+        else
+        {
+            item.Quantity = newQuantity;
+            await _cartRepository.SaveChangesAsync();
+        }
+
+        item.Product = product;
+        return ToItemDto(item);
+    }
+
+    public async Task<CartItemDto?> UpdateAsync(int userId, int itemId, int quantity)
+    {
+        CartItem? item = await _cartRepository.GetByIdForUserAsync(itemId, userId);
+        if (item == null)
+            return null;
+
+        CheckStock(item.Product!, quantity);
+
+        item.Quantity = quantity;
+        await _cartRepository.SaveChangesAsync();
+        return ToItemDto(item);
+    }
+
+    public async Task<bool> RemoveAsync(int userId, int itemId)
+    {
+        CartItem? item = await _cartRepository.GetByIdForUserAsync(itemId, userId);
+        if (item == null)
+            return false;
+
+        await _cartRepository.RemoveAsync(item);
+        return true;
+    }
+
+    public async Task ClearAsync(int userId)
+    {
+        await _cartRepository.RemoveAllForUserAsync(userId);
+    }
+
+    private static void CheckStock(Product product, int quantity)
+    {
+        if (quantity > product.Stock)
+            throw new ArgumentException($"Only {product.Stock} in stock for {product.Name}.");
+    }
+
+    private static CartItemDto ToItemDto(CartItem item)
+    {
+        Product product = item.Product!;
+
+        return new CartItemDto(
+            item.Id,
+            item.ProductId,
+            product.Name,
+            product.Price,
+            item.Quantity,
+            product.Price * item.Quantity);
+    }
+}
