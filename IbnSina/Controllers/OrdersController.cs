@@ -1,0 +1,63 @@
+﻿using Application.DTOs;
+using Application.Services;
+using IbnSina.Extensions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace IbnSina.Controllers;
+
+[Authorize]
+[ApiController]
+[Route("api/[controller]")]
+public class OrdersController : ControllerBase
+{
+    private readonly OrderService _orderService;
+
+    public OrdersController(OrderService orderService)
+    {
+        _orderService = orderService;
+    }
+
+    [HttpPost]
+    [ProducesResponseType(typeof(OrderDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OrderDto>> Checkout(CheckoutDto input)
+    {
+        try
+        {
+            var order = await _orderService.CheckoutAsync(User.GetUserId(), input);
+            return CreatedAtAction(nameof(GetById), new { id = order.Id }, order);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
+
+    [HttpGet]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<List<OrderSummaryDto>>> GetMine()
+    {
+        var orders = await _orderService.GetMyOrdersAsync(User.GetUserId());
+        return Ok(orders);
+    }
+
+    [HttpGet("{id}")]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<OrderDto>> GetById(int id)
+    {
+        var order = await _orderService.GetByIdAsync(User.GetUserId(), id);
+
+        if (order == null)
+            return NotFound(new { message = "Order not found." });
+
+        return Ok(order);
+    }
+}
