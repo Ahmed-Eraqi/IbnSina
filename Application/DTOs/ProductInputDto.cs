@@ -24,4 +24,7 @@ public class ProductInputDto
 
     [Range(1, int.MaxValue)]
     public int CategoryId { get; set; }
+
+    [StringLength(500)]
+    public string? ImageUrl { get; set; }
 }

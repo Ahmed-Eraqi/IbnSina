@@ -14,6 +14,8 @@ namespace Application.DTOs
         decimal Price,
         int Stock,
         string Category,
-        int CategoryId
+        int CategoryId,
+        string? ImageUrl,
+        string StockStatus
     );
 }

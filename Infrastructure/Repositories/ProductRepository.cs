@@ -57,7 +57,14 @@ namespace Infrastructure.Repositories
 
         public async Task SaveChangesAsync()
         {
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                throw new InvalidOperationException("This product was changed by someone else. Reload it and try again.");
+            }
         }
 
     }

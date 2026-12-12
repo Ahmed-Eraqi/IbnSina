@@ -15,5 +15,6 @@ public class Product
     public decimal Price { get; set; }
     public int Stock { get; set; }
     public bool IsActive { get; set; }
+    public string? ImageUrl { get; set; }
     public byte[] RowVersion { get; set; } = Array.Empty<byte>();
 }
