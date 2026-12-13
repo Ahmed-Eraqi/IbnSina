@@ -25,9 +25,12 @@ public class CartService
     {
         List<CartItem> items = await _cartRepository.GetByUserAsync(userId);
         List<CartItemDto> lines = items.Select(ToItemDto).ToList();
-        decimal total = lines.Sum(l => l.LineTotal);
 
-        return new CartDto(lines, total);
+        decimal total = lines.Where(l => l.IsAvailable).Sum(l => l.LineTotal);
+        int itemCount = lines.Sum(l => l.Quantity);
+        bool canCheckout = lines.Count > 0 && lines.All(l => l.IsAvailable && l.Quantity <= l.Stock);
+
+        return new CartDto(lines, total, itemCount, canCheckout);
     }
 
     public async Task<CartItemDto?> AddAsync(int userId, AddToCartDto input)
@@ -97,6 +100,7 @@ public class CartService
     private static CartItemDto ToItemDto(CartItem item)
     {
         Product product = item.Product!;
+        bool isAvailable = product.IsActive && product.Stock > 0;
 
         return new CartItemDto(
             item.Id,
@@ -104,6 +108,9 @@ public class CartService
             product.Name,
             product.Price,
             item.Quantity,
-            product.Price * item.Quantity);
+            product.Price * item.Quantity,
+            product.ImageUrl,
+            product.Stock,
+            isAvailable);
     }
 }

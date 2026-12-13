@@ -12,4 +12,7 @@ public record CartItemDto(
     string ProductName,
     decimal UnitPrice,
     int Quantity,
-    decimal LineTotal);
+    decimal LineTotal,
+    string? ImageUrl,
+    int Stock,
+    bool IsAvailable);

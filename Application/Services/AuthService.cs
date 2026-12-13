@@ -2,6 +2,7 @@
 using Application.Interfaces;
 using Domain.Constants;
 using Domain.Entities;
+using System.Text.RegularExpressions;
 
 namespace Application.Services;
 
@@ -32,6 +33,7 @@ public class AuthService
         {
             FullName = input.FullName.Trim(),
             Email = email,
+            Phone = CleanPhone(input.Phone),
             PasswordHash = _passwordHasher.Hash(input.Password),
             Role = Roles.User
         };
@@ -82,6 +84,33 @@ public class AuthService
             return null;
 
         return UserDto.From(user);
+    }
+    public async Task<UserDto?> UpdateProfileAsync(int userId, UpdateProfileDto input)
+    {
+        User? user = await _userRepository.GetByIdAsync(userId);
+        if (user == null)
+            return null;
+
+        user.FullName = input.FullName.Trim();
+        user.Phone = CleanPhone(input.Phone);
+        user.Address = string.IsNullOrWhiteSpace(input.Address) ? null : input.Address.Trim();
+
+        await _userRepository.SaveChangesAsync();
+        return UserDto.From(user);
+    }
+
+    // Empty becomes null. Spaces and dashes are removed. Must be 8 to 15 digits, with an optional leading +.
+    private static string? CleanPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return null;
+
+        string cleaned = new string(phone.Where(c => char.IsDigit(c) || c == '+').ToArray());
+
+        if (!Regex.IsMatch(cleaned, @"^\+?[0-9]{8,15}$"))
+            throw new ArgumentException("Enter a valid phone number.");
+
+        return cleaned;
     }
 
     private async Task<AuthResponseDto> CreateAuthResponseAsync(User user)

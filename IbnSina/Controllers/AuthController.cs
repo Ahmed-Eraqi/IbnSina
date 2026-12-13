@@ -71,6 +71,27 @@ public class AuthController : ControllerBase
     }
 
     [Authorize]
+    [HttpPut("me")]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<UserDto>> UpdateMe(UpdateProfileDto input)
+    {
+        try
+        {
+            var updated = await _authService.UpdateProfileAsync(User.GetUserId(), input);
+
+            if (updated == null)
+                return Unauthorized();
+
+            return Ok(updated);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [Authorize]
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
+using Application.DTOs;
 using Application.Interfaces;
 using Domain.Entities;
 using Infrastructure.Data;
@@ -22,7 +23,7 @@ namespace Infrastructure.Repositories
             _context = context;
         }
 
-        public async Task<List<Product>> GetActiveAsync(string? search, int? categoryId)
+        public async Task<PagedResult<Product>> GetActivePageAsync(string? search, int? categoryId, int page, int pageSize)
         {
             IQueryable<Product> query = _context.Products
                 .Include(p => p.Category)
@@ -39,7 +40,16 @@ namespace Infrastructure.Repositories
                 query = query.Where(p => p.CategoryId == categoryId.Value);
             }
 
-            return await query.OrderBy(p => p.Name).ToListAsync();
+            int total = await query.CountAsync();   // how many match, before slicing
+
+            List<Product> items = await query
+                .OrderBy(p => p.Name)
+                .ThenBy(p => p.Id)                   // tie-breaker so pages never repeat or skip items
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return new PagedResult<Product>(items, total, page, pageSize);
         }
 
         public async Task<Product?> GetActiveByIdAsync(int id)

@@ -30,10 +30,15 @@ public class ProductService
         _inventory = inventory;
     }
 
-    public async Task<List<ProductListItemDto>> GetAllAsync(string? search, int? categoryId)
+    public async Task<PagedResult<ProductListItemDto>> GetAllAsync(string? search, int? categoryId, int page, int pageSize)
     {
-        List<Product> products = await _productRepository.GetActiveAsync(search, categoryId);
-        return products.Select(ToListItem).ToList();
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 50);   // nobody can ask for 100000 rows
+
+        PagedResult<Product> result = await _productRepository.GetActivePageAsync(search, categoryId, page, pageSize);
+
+        List<ProductListItemDto> items = result.Items.Select(ToListItem).ToList();
+        return new PagedResult<ProductListItemDto>(items, result.Total, result.Page, result.PageSize);
     }
 
     public async Task<ProductDetailDto?> GetByIdAsync(int id)

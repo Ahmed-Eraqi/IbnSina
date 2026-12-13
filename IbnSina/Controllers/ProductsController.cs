@@ -18,10 +18,11 @@ public class ProductsController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<ProductListItemDto>>> GetAll(string? search, int? categoryId)
+    public async Task<ActionResult<PagedResult<ProductListItemDto>>> GetAll(
+     string? search, int? categoryId, int page = 1, int pageSize = 20)
     {
-        var products = await _productService.GetAllAsync(search, categoryId);
-        return Ok(products);
+        var result = await _productService.GetAllAsync(search, categoryId, page, pageSize);
+        return Ok(result);
     }
 
     [HttpGet("{id}")]

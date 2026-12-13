@@ -12,4 +12,6 @@ public class RegisterDto
 
     [Required, StringLength(100, MinimumLength = 8)]
     public string Password { get; set; } = "";
+    [StringLength(30)]
+    public string? Phone { get; set; }
 }
