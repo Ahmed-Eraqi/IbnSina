@@ -117,7 +117,11 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+else
+{
+    app.UseHttpsRedirection();
+}
+
 app.UseStaticFiles();
 app.UseAuthentication();   // who are you?   (reads the token)
 app.UseAuthorization();    // what you authorized to do? ([Authorize] checks)

@@ -69,6 +69,9 @@ public class CartService
         if (item == null)
             return null;
 
+        if (!item.Product!.IsActive)
+            throw new ArgumentException($"{item.Product.Name} is no longer available. Remove it from your cart.");
+
         CheckStock(item.Product!, quantity);
 
         item.Quantity = quantity;

@@ -31,8 +31,9 @@ namespace Infrastructure.Repositories
 
             if (!string.IsNullOrWhiteSpace(search))
             {
-                query = query.Where(p => p.Name.Contains(search)
-                    || (p.Description != null && p.Description.Contains(search)));
+                string term = search.Trim();
+                query = query.Where(p => p.Name.Contains(term)
+                    || (p.Description != null && p.Description.Contains(term)));
             }
 
             if (categoryId.HasValue)
