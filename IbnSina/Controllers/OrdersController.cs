@@ -60,4 +60,26 @@ public class OrdersController : ControllerBase
 
         return Ok(order);
     }
+
+    [HttpPost("{id}/cancel")]
+    [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OrderDto>> Cancel(int id)
+    {
+        try
+        {
+            var order = await _orderService.CancelAsync(User.GetUserId(), id);
+
+            if (order == null)
+                return NotFound(new { message = "Order not found." });
+
+            return Ok(order);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
 }

@@ -3,14 +3,6 @@ using Application.Interfaces;
 using Application.Settings;
 using Domain.Constants;
 using Domain.Entities;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-
-
 
 namespace Application.Services;
 
@@ -19,15 +11,18 @@ public class ProductService
     private readonly IProductRepository _productRepository;
     private readonly ICategoryRepository _categoryRepository;
     private readonly InventorySettings _inventory;
+    private readonly ValidationService _validationService;
 
     public ProductService(
         IProductRepository productRepository,
         ICategoryRepository categoryRepository,
-        InventorySettings inventory)
+        InventorySettings inventory,
+        ValidationService validationService)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
         _inventory = inventory;
+        _validationService = validationService;
     }
 
     public async Task<PagedResult<ProductListItemDto>> GetAllAsync(string? search, int? categoryId, int page, int pageSize)
@@ -56,11 +51,11 @@ public class ProductService
 
         Product product = new Product
         {
-            Name = input.Name,
-            Description = input.Description,
+            Name = input.Name.Trim(),
+            Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
             Price = input.Price,
             Stock = input.Stock,
-            ImageUrl = CleanImageUrl(input.ImageUrl),
+            ImageUrl = _validationService.CleanImageUrl(input.ImageUrl),
             CategoryId = category.Id,
             Category = category,
             IsActive = true
@@ -78,14 +73,28 @@ public class ProductService
 
         Category category = await GetCategoryOrThrowAsync(input.CategoryId);
 
-        product.Name = input.Name;
-        product.Description = input.Description;
+        product.Name = input.Name.Trim();
+        product.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
         product.Price = input.Price;
-        product.ImageUrl = CleanImageUrl(input.ImageUrl);
+        product.ImageUrl = _validationService.CleanImageUrl(input.ImageUrl);
         product.CategoryId = category.Id;
         product.Category = category;
-        // Stock is NOT changed here. It gets its own admin endpoint later.
+        // Stock is NOT changed here. It gets its own admin endpoint.
 
+        await _productRepository.SaveChangesAsync();
+        return ToDetail(product);
+    }
+
+    public async Task<ProductDetailDto?> UpdateStockAsync(int id, int stock)
+    {
+        if (stock < 0)
+            throw new ArgumentException("Stock cannot be negative.");
+
+        Product? product = await _productRepository.GetByIdAsync(id);
+        if (product == null)
+            return null;
+
+        product.Stock = stock;
         await _productRepository.SaveChangesAsync();
         return ToDetail(product);
     }
@@ -108,24 +117,6 @@ public class ProductService
             throw new ArgumentException("This category does not exist.");
 
         return category;
-    }
-
-    // Empty text becomes null. Otherwise it must be a path (/images/...) or a web address.
-    private static string? CleanImageUrl(string? url)
-    {
-        if (string.IsNullOrWhiteSpace(url))
-            return null;
-
-        string cleaned = url.Trim();
-
-        bool valid = cleaned.StartsWith("/")
-            || cleaned.StartsWith("http://")
-            || cleaned.StartsWith("https://");
-
-        if (!valid)
-            throw new ArgumentException("Image URL must start with / or http.");
-
-        return cleaned;
     }
 
     private ProductListItemDto ToListItem(Product product)

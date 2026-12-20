@@ -2,7 +2,6 @@
 using Application.Interfaces;
 using Domain.Constants;
 using Domain.Entities;
-using System.Text.RegularExpressions;
 
 namespace Application.Services;
 
@@ -11,19 +10,24 @@ public class AuthService
     private readonly IUserRepository _userRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
+    private readonly ValidationService _validationService;
 
     public AuthService(
         IUserRepository userRepository,
         IPasswordHasher passwordHasher,
-        ITokenService tokenService)
+        ITokenService tokenService,
+        ValidationService validationService)
     {
         _userRepository = userRepository;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
+        _validationService = validationService;
     }
 
     public async Task<AuthResponseDto> RegisterAsync(RegisterDto input)
     {
+        _validationService.ValidatePassword(input.Password);
+
         string email = input.Email.Trim().ToLowerInvariant();
 
         if (await _userRepository.EmailExistsAsync(email))
@@ -33,7 +37,7 @@ public class AuthService
         {
             FullName = input.FullName.Trim(),
             Email = email,
-            Phone = CleanPhone(input.Phone),
+            Phone = _validationService.CleanPhone(input.Phone),
             PasswordHash = _passwordHasher.Hash(input.Password),
             Role = Roles.User
         };
@@ -85,6 +89,7 @@ public class AuthService
 
         return UserDto.From(user);
     }
+
     public async Task<UserDto?> UpdateProfileAsync(int userId, UpdateProfileDto input)
     {
         User? user = await _userRepository.GetByIdAsync(userId);
@@ -92,25 +97,11 @@ public class AuthService
             return null;
 
         user.FullName = input.FullName.Trim();
-        user.Phone = CleanPhone(input.Phone);
+        user.Phone = _validationService.CleanPhone(input.Phone);
         user.Address = string.IsNullOrWhiteSpace(input.Address) ? null : input.Address.Trim();
 
         await _userRepository.SaveChangesAsync();
         return UserDto.From(user);
-    }
-
-    // Empty becomes null. Spaces and dashes are removed. Must be 8 to 15 digits, with an optional leading +.
-    private static string? CleanPhone(string? phone)
-    {
-        if (string.IsNullOrWhiteSpace(phone))
-            return null;
-
-        string cleaned = new string(phone.Where(c => char.IsDigit(c) || c == '+').ToArray());
-
-        if (!Regex.IsMatch(cleaned, @"^\+?[0-9]{8,15}$"))
-            throw new ArgumentException("Enter a valid phone number.");
-
-        return cleaned;
     }
 
     private async Task<AuthResponseDto> CreateAuthResponseAsync(User user)

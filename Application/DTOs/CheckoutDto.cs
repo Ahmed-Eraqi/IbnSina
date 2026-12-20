@@ -5,9 +5,12 @@ using System.Text;
 using System.Threading.Tasks;
 using System.ComponentModel.DataAnnotations;
 
-namespace Application.DTOs; 
+namespace Application.DTOs;
+
 public class CheckoutDto
 {
-    [Required, StringLength(300, MinimumLength = 5)]
-    public string ShippingAddress { get; set; } = "";
+    [StringLength(300)]
+    public string? ShippingAddress { get; set; }
+
+    public bool SaveAddress { get; set; }
 }
