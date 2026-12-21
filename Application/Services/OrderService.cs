@@ -10,15 +10,21 @@ public class OrderService
     private readonly IOrderRepository _orderRepository;
     private readonly ICartRepository _cartRepository;
     private readonly IUserRepository _userRepository;
+    private readonly ValidationService _validationService;
+    private readonly IPaymentService _paymentService;
 
     public OrderService(
         IOrderRepository orderRepository,
         ICartRepository cartRepository,
-        IUserRepository userRepository)
+        IUserRepository userRepository,
+        ValidationService validationService,
+        IPaymentService paymentService)
     {
         _orderRepository = orderRepository;
         _cartRepository = cartRepository;
         _userRepository = userRepository;
+        _validationService = validationService;
+        _paymentService = paymentService;
     }
 
     public async Task<OrderDto> CheckoutAsync(int userId, CheckoutDto input)
@@ -30,9 +36,19 @@ public class OrderService
         if (cartLines.Count == 0)
             throw new ArgumentException("Your cart is empty.");
 
-        // 3) Resolve shipping address (fall back to the saved profile address if left blank)
+        // 3) Validate payment method
+        string paymentMethod = string.IsNullOrWhiteSpace(input.PaymentMethod)
+            ? PaymentMethods.CashOnDelivery
+            : input.PaymentMethod.Trim();
+
+        if (!PaymentMethods.IsValid(paymentMethod))
+            throw new ArgumentException("Payment method must be CashOnDelivery or Card.");
+
+        // 4) Load user only when we need a fallback value or need to save the address
         User? user = null;
-        if (string.IsNullOrWhiteSpace(input.ShippingAddress) || input.SaveAddress)
+        if (string.IsNullOrWhiteSpace(input.ShippingAddress)
+            || string.IsNullOrWhiteSpace(input.ContactPhone)
+            || input.SaveAddress)
         {
             user = await _userRepository.GetByIdAsync(userId);
         }
@@ -47,7 +63,12 @@ public class OrderService
         if (shippingAddress.Length < 5 || shippingAddress.Length > 300)
             throw new ArgumentException("Shipping address must be between 5 and 300 characters.");
 
-        // 4) Check every line BEFORE changing anything
+        // Clean typed phone if provided; otherwise fall back to the saved profile phone
+        string? contactPhone = string.IsNullOrWhiteSpace(input.ContactPhone)
+            ? user?.Phone
+            : _validationService.CleanPhone(input.ContactPhone);
+
+        // 5) Check every line BEFORE changing anything
         foreach (CartItem line in cartLines)
         {
             Product product = line.Product!;
@@ -59,43 +80,74 @@ public class OrderService
                 throw new ArgumentException($"Only {product.Stock} in stock for {product.Name}.");
         }
 
-        // 5) Build the order and its items (name and price are copied = snapshot)
+        // 6) Build the order and snapshot discounted unit prices
         Order order = new Order
         {
             OrderNumber = CreateOrderNumber(),
             UserId = userId,
             ShippingAddress = shippingAddress,
-            Status = OrderStatus.Pending
+            ContactPhone = contactPhone,
+            Status = OrderStatus.Pending,
+            PaymentMethod = paymentMethod,
+            PaymentStatus = PaymentStatuses.Unpaid
         };
 
         foreach (CartItem line in cartLines)
         {
             Product product = line.Product!;
+            decimal unitPrice = ProductPricing.GetEffectivePrice(product.Price, product.DiscountPrice);
 
             order.Items.Add(new OrderItem
             {
                 ProductId = product.Id,
                 ProductName = product.Name,
-                UnitPrice = product.Price,
+                UnitPrice = unitPrice,
                 Quantity = line.Quantity,
-                Subtotal = product.Price * line.Quantity
+                Subtotal = unitPrice * line.Quantity
             });
 
-            // 6) Decrease stock (saved together with the order, in one transaction)
             product.Stock -= line.Quantity;
         }
 
         order.TotalAmount = order.Items.Sum(i => i.Subtotal);
 
-        // Optionally save this address to the user's profile in the same transaction
         if (input.SaveAddress && user != null)
         {
             user.Address = shippingAddress;
         }
 
-        // 7) Transaction: save order + items + new stock + optional saved address, clear cart, commit
+        // 7) Transaction: save order + items + lower stock + optional saved address, clear cart, commit
         await _orderRepository.PlaceOrderAsync(order, cartLines);
 
+        return OrderDto.From(order);
+    }
+
+    public async Task<OrderDto?> PayAsync(int userId, int orderId, PayOrderDto input)
+    {
+        Order? order = await _orderRepository.GetByIdForUserTrackedAsync(orderId, userId);
+        if (order == null)
+            return null;
+
+        if (order.Status == OrderStatus.Cancelled)
+            throw new InvalidOperationException("Cancelled orders cannot be paid.");
+
+        if (order.PaymentMethod != PaymentMethods.Card)
+            throw new InvalidOperationException("Only card orders can be paid by card.");
+
+        if (order.PaymentStatus == PaymentStatuses.Paid)
+            throw new InvalidOperationException("This order has already been paid.");
+
+        if (order.PaymentStatus == PaymentStatuses.Refunded)
+            throw new InvalidOperationException("Refunded orders cannot be paid.");
+
+        PaymentResult result = await _paymentService.ChargeAsync(order.TotalAmount, input);
+        if (!result.Succeeded)
+            throw new ArgumentException(result.ErrorMessage ?? "Payment failed. Please try again.");
+
+        order.PaymentStatus = PaymentStatuses.Paid;
+        order.PaymentReference = result.Reference;
+
+        await _orderRepository.SaveChangesAsync();
         return OrderDto.From(order);
     }
 
@@ -132,6 +184,16 @@ public class OrderService
         {
             if (item.Product != null)
                 item.Product.Stock += item.Quantity;
+        }
+
+        // Refund paid card orders automatically (note: with a real gateway later, commit the DB state carefully before/via webhook)
+        if (order.PaymentStatus == PaymentStatuses.Paid)
+        {
+            PaymentResult refund = await _paymentService.RefundAsync(order.PaymentReference, order.TotalAmount);
+            if (!refund.Succeeded)
+                throw new InvalidOperationException(refund.ErrorMessage ?? "Refund could not be processed. Please try again.");
+
+            order.PaymentStatus = PaymentStatuses.Refunded;
         }
 
         await _orderRepository.CancelOrderAsync(order);
@@ -181,8 +243,22 @@ public class OrderService
         if (!OrderStatus.CanAdvance(order.Status, nextStatus))
             throw new InvalidOperationException($"Cannot change order status from {order.Status} to {nextStatus}.");
 
+        if (nextStatus == OrderStatus.Shipped
+            && order.PaymentMethod == PaymentMethods.Card
+            && order.PaymentStatus != PaymentStatuses.Paid)
+        {
+            throw new InvalidOperationException("Cannot ship a card order until payment is completed.");
+        }
+
         order.Status = nextStatus;
-        // Later (Batch 2): when a CashOnDelivery order becomes Delivered, also mark PaymentStatus = Paid.
+
+        // Cash-on-delivery is collected when delivered
+        if (nextStatus == OrderStatus.Delivered
+            && order.PaymentMethod == PaymentMethods.CashOnDelivery
+            && order.PaymentStatus == PaymentStatuses.Unpaid)
+        {
+            order.PaymentStatus = PaymentStatuses.Paid;
+        }
 
         await _orderRepository.SaveChangesAsync();
         return AdminOrderDto.From(order);

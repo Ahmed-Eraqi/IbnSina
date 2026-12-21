@@ -28,7 +28,7 @@ public class ProductService
     public async Task<PagedResult<ProductListItemDto>> GetAllAsync(string? search, int? categoryId, int page, int pageSize)
     {
         page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 50);   // nobody can ask for 100000 rows
+        pageSize = Math.Clamp(pageSize, 1, 50);
 
         PagedResult<Product> result = await _productRepository.GetActivePageAsync(search, categoryId, page, pageSize);
 
@@ -47,6 +47,7 @@ public class ProductService
 
     public async Task<ProductDetailDto> CreateAsync(ProductInputDto input)
     {
+        ProductPricing.ValidateDiscount(input.Price, input.DiscountPrice);
         Category category = await GetCategoryOrThrowAsync(input.CategoryId);
 
         Product product = new Product
@@ -54,6 +55,7 @@ public class ProductService
             Name = input.Name.Trim(),
             Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim(),
             Price = input.Price,
+            DiscountPrice = input.DiscountPrice,
             Stock = input.Stock,
             ImageUrl = _validationService.CleanImageUrl(input.ImageUrl),
             CategoryId = category.Id,
@@ -67,6 +69,8 @@ public class ProductService
 
     public async Task<ProductDetailDto?> UpdateAsync(int id, ProductUpdateDto input)
     {
+        ProductPricing.ValidateDiscount(input.Price, input.DiscountPrice);
+
         Product? product = await _productRepository.GetActiveByIdAsync(id);
         if (product == null)
             return null;
@@ -76,10 +80,11 @@ public class ProductService
         product.Name = input.Name.Trim();
         product.Description = string.IsNullOrWhiteSpace(input.Description) ? null : input.Description.Trim();
         product.Price = input.Price;
+        product.DiscountPrice = input.DiscountPrice;
         product.ImageUrl = _validationService.CleanImageUrl(input.ImageUrl);
         product.CategoryId = category.Id;
         product.Category = category;
-        // Stock is NOT changed here. It gets its own admin endpoint.
+        // Stock is NOT changed here. It uses PUT /api/admin/products/{id}/stock.
 
         await _productRepository.SaveChangesAsync();
         return ToDetail(product);
@@ -105,7 +110,7 @@ public class ProductService
         if (product == null)
             return false;
 
-        product.IsActive = false;   // soft delete: hide it, keep the row
+        product.IsActive = false;
         await _productRepository.SaveChangesAsync();
         return true;
     }
@@ -124,7 +129,9 @@ public class ProductService
         return new ProductListItemDto(
             product.Id,
             product.Name,
-            product.Price,
+            ProductPricing.GetEffectivePrice(product.Price, product.DiscountPrice),
+            ProductPricing.GetOriginalPrice(product.Price, product.DiscountPrice),
+            ProductPricing.GetDiscountPercent(product.Price, product.DiscountPrice),
             product.Stock,
             product.Category?.Name ?? "",
             product.CategoryId,
@@ -138,7 +145,9 @@ public class ProductService
             product.Id,
             product.Name,
             product.Description,
-            product.Price,
+            ProductPricing.GetEffectivePrice(product.Price, product.DiscountPrice),
+            ProductPricing.GetOriginalPrice(product.Price, product.DiscountPrice),
+            ProductPricing.GetDiscountPercent(product.Price, product.DiscountPrice),
             product.Stock,
             product.Category?.Name ?? "",
             product.CategoryId,

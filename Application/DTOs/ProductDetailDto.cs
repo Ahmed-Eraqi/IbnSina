@@ -3,19 +3,17 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+namespace Application.DTOs;
 
-namespace Application.DTOs
-{
-    public record ProductDetailDto
-    (
-        int Id,
-        string Name,
-        string? Description,
-        decimal Price,
-        int Stock,
-        string Category,
-        int CategoryId,
-        string? ImageUrl,
-        string StockStatus
-    );
-}
+public record ProductDetailDto(
+    int Id,
+    string Name,
+    string? Description,
+    decimal Price,
+    decimal? OriginalPrice,
+    int? DiscountPercent,
+    int Stock,
+    string Category,
+    int CategoryId,
+    string? ImageUrl,
+    string StockStatus);

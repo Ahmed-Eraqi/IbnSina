@@ -14,6 +14,8 @@ public record AdminOrderSummaryDto(
     string Status,
     decimal TotalAmount,
     int ItemCount,
+    string PaymentMethod,
+    string PaymentStatus,
     string CustomerName,
     string CustomerEmail,
     string? CustomerPhone)
@@ -27,6 +29,8 @@ public record AdminOrderSummaryDto(
             order.Status,
             order.TotalAmount,
             order.Items.Count,
+            order.PaymentMethod,
+            order.PaymentStatus,
             order.User?.FullName ?? "",
             order.User?.Email ?? "",
             order.User?.Phone);

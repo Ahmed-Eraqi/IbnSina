@@ -6,4 +6,9 @@ using System.Threading.Tasks;
 
 namespace Application.DTOs;
 
-public record CartDto(List<CartItemDto> Items, decimal TotalAmount, int ItemCount, bool CanCheckout);
+public record CartDto(
+    List<CartItemDto> Items,
+    decimal TotalAmount,
+    decimal TotalSavings,
+    int ItemCount,
+    bool CanCheckout);

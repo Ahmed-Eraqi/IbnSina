@@ -12,6 +12,7 @@ public interface IOrderRepository
 {
     Task<List<Order>> GetByUserAsync(int userId);
     Task<Order?> GetByIdForUserAsync(int id, int userId);
+    Task<Order?> GetByIdForUserTrackedAsync(int id, int userId);
     Task<Order?> GetByIdForUserWithProductsAsync(int id, int userId);
     Task<PagedResult<Order>> GetAllPageAsync(string? status, int page, int pageSize);
     Task<Order?> GetByIdForAdminAsync(int id);

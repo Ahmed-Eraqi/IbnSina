@@ -40,6 +40,33 @@ public class OrdersController : ControllerBase
         }
     }
 
+    [HttpPost("{id}/pay")]
+    [ProducesResponseType(typeof(OrderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OrderDto>> Pay(int id, PayOrderDto input)
+    {
+        try
+        {
+            var order = await _orderService.PayAsync(User.GetUserId(), id, input);
+
+            if (order == null)
+                return NotFound(new { message = "Order not found." });
+
+            return Ok(order);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
+
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<List<OrderSummaryDto>>> GetMine()

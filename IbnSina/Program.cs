@@ -3,6 +3,7 @@ using Application.Interfaces;
 using Application.Services;
 using Infrastructure.Auth;
 using Infrastructure.Data;
+using Infrastructure.Payments;
 using Infrastructure.Repositories;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics;
@@ -62,6 +63,7 @@ builder.Services.AddScoped<ICategoryRepository, CategoryRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IPasswordHasher, BCryptPasswordHasher>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
+builder.Services.AddScoped<IPaymentService, FakePaymentService>();
 builder.Services.AddSingleton(new InventorySettings
 {
     LowStockThreshold = builder.Configuration.GetValue<int>("Inventory:LowStockThreshold", 20)

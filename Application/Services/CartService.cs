@@ -27,10 +27,13 @@ public class CartService
         List<CartItemDto> lines = items.Select(ToItemDto).ToList();
 
         decimal total = lines.Where(l => l.IsAvailable).Sum(l => l.LineTotal);
+        decimal totalSavings = lines
+            .Where(l => l.IsAvailable && l.OriginalUnitPrice.HasValue)
+            .Sum(l => (l.OriginalUnitPrice!.Value - l.UnitPrice) * l.Quantity);
         int itemCount = lines.Sum(l => l.Quantity);
         bool canCheckout = lines.Count > 0 && lines.All(l => l.IsAvailable && l.Quantity <= l.Stock);
 
-        return new CartDto(lines, total, itemCount, canCheckout);
+        return new CartDto(lines, total, totalSavings, itemCount, canCheckout);
     }
 
     public async Task<CartItemDto?> AddAsync(int userId, AddToCartDto input)
@@ -104,14 +107,17 @@ public class CartService
     {
         Product product = item.Product!;
         bool isAvailable = product.IsActive && product.Stock > 0;
+        decimal unitPrice = ProductPricing.GetEffectivePrice(product.Price, product.DiscountPrice);
 
         return new CartItemDto(
             item.Id,
             item.ProductId,
             product.Name,
-            product.Price,
+            unitPrice,
+            ProductPricing.GetOriginalPrice(product.Price, product.DiscountPrice),
+            ProductPricing.GetDiscountPercent(product.Price, product.DiscountPrice),
             item.Quantity,
-            product.Price * item.Quantity,
+            unitPrice * item.Quantity,
             product.ImageUrl,
             product.Stock,
             isAvailable);

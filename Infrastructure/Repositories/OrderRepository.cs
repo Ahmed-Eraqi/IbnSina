@@ -39,6 +39,13 @@ public class OrderRepository : IOrderRepository
             .FirstOrDefaultAsync(o => o.Id == id && o.UserId == userId);
     }
 
+    public async Task<Order?> GetByIdForUserTrackedAsync(int id, int userId)
+    {
+        return await _context.Orders
+            .Include(o => o.Items)
+            .FirstOrDefaultAsync(o => o.Id == id && o.UserId == userId);
+    }
+
     public async Task<Order?> GetByIdForUserWithProductsAsync(int id, int userId)
     {
         return await _context.Orders
@@ -81,7 +88,6 @@ public class OrderRepository : IOrderRepository
 
     public async Task PlaceOrderAsync(Order order, List<CartItem> cartLines)
     {
-        // If anything fails before CommitAsync, leaving this block rolls everything back.
         await using var transaction = await _context.Database.BeginTransactionAsync();
 
         try
@@ -89,15 +95,11 @@ public class OrderRepository : IOrderRepository
             _context.Orders.Add(order);
             _context.CartItems.RemoveRange(cartLines);
 
-            // Saves in one go: the new order, its items, the lower stock of each product,
-            // and the removal of the cart lines.
             await _context.SaveChangesAsync();
-
             await transaction.CommitAsync();
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Another buyer changed the same product's stock a moment ago.
             throw new InvalidOperationException("Stock changed while placing your order. Please try again.");
         }
     }
@@ -108,18 +110,24 @@ public class OrderRepository : IOrderRepository
 
         try
         {
-            // Saves both the Cancelled status and the restored product stock together
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
         }
         catch (DbUpdateConcurrencyException)
         {
-            throw new InvalidOperationException("Stock changed while cancelling your order. Please try again.");
+            throw new InvalidOperationException("This order or its stock changed while cancelling. Please reload and try again.");
         }
     }
 
     public async Task SaveChangesAsync()
     {
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new InvalidOperationException("This order was updated by someone else. Please reload and try again.");
+        }
     }
 }
