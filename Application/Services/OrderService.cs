@@ -172,6 +172,22 @@ public class OrderService
         if (order == null)
             return null;
 
+        await CancelLoadedOrderAsync(order);
+        return OrderDto.From(order);
+    }
+
+    public async Task<AdminOrderDto?> CancelForAdminAsync(int orderId)
+    {
+        Order? order = await _orderRepository.GetByIdForAdminWithProductsAsync(orderId);
+        if (order == null)
+            return null;
+
+        await CancelLoadedOrderAsync(order);
+        return AdminOrderDto.From(order);
+    }
+
+    private async Task CancelLoadedOrderAsync(Order order)
+    {
         if (order.Status == OrderStatus.Cancelled)
             throw new InvalidOperationException("This order is already cancelled.");
 
@@ -186,7 +202,6 @@ public class OrderService
                 item.Product.Stock += item.Quantity;
         }
 
-        // Refund paid card orders automatically (note: with a real gateway later, commit the DB state carefully before/via webhook)
         if (order.PaymentStatus == PaymentStatuses.Paid)
         {
             PaymentResult refund = await _paymentService.RefundAsync(order.PaymentReference, order.TotalAmount);
@@ -197,7 +212,6 @@ public class OrderService
         }
 
         await _orderRepository.CancelOrderAsync(order);
-        return OrderDto.From(order);
     }
 
     public async Task<PagedResult<AdminOrderSummaryDto>> GetAllForAdminAsync(string? status, int page, int pageSize)

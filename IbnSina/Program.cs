@@ -76,7 +76,9 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<ICartRepository, CartRepository>();
 builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
+builder.Services.AddScoped<IAdminSummaryRepository, AdminSummaryRepository>();
 builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<AdminSummaryService>();
 
 // Login check: how the API validates the token it receives
 builder.Services

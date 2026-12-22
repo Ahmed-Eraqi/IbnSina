@@ -16,6 +16,7 @@ public interface IOrderRepository
     Task<Order?> GetByIdForUserWithProductsAsync(int id, int userId);
     Task<PagedResult<Order>> GetAllPageAsync(string? status, int page, int pageSize);
     Task<Order?> GetByIdForAdminAsync(int id);
+    Task<Order?> GetByIdForAdminWithProductsAsync(int id);
     Task PlaceOrderAsync(Order order, List<CartItem> cartLines);
     Task CancelOrderAsync(Order order);
     Task SaveChangesAsync();

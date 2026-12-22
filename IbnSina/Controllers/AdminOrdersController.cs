@@ -79,4 +79,26 @@ public class AdminOrdersController : ControllerBase
             return Conflict(new { message = ex.Message });
         }
     }
+    [HttpPost("{id}/cancel")]
+    [ProducesResponseType(typeof(AdminOrderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AdminOrderDto>> Cancel(int id)
+    {
+        try
+        {
+            var cancelled = await _orderService.CancelForAdminAsync(id);
+
+            if (cancelled == null)
+                return NotFound(new { message = "Order not found." });
+
+            return Ok(cancelled);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+    }
 }

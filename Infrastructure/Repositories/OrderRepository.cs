@@ -86,6 +86,15 @@ public class OrderRepository : IOrderRepository
             .FirstOrDefaultAsync(o => o.Id == id);
     }
 
+    public async Task<Order?> GetByIdForAdminWithProductsAsync(int id)
+    {
+        return await _context.Orders
+            .Include(o => o.User)
+            .Include(o => o.Items)
+                .ThenInclude(i => i.Product)
+            .FirstOrDefaultAsync(o => o.Id == id);
+    }
+
     public async Task PlaceOrderAsync(Order order, List<CartItem> cartLines)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync();

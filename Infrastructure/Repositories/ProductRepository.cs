@@ -10,80 +10,123 @@ using Domain.Entities;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace Infrastructure.Repositories
+namespace Infrastructure.Repositories;
+
+public class ProductRepository : IProductRepository
 {
+    private readonly AppDbContext _context;
 
-
-    public class ProductRepository : IProductRepository
+    public ProductRepository(AppDbContext context)
     {
-        private readonly AppDbContext _context;
+        _context = context;
+    }
 
-        public ProductRepository(AppDbContext context)
+    public async Task<PagedResult<Product>> GetActivePageAsync(string? search, int? categoryId, int page, int pageSize)
+    {
+        IQueryable<Product> query = _context.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
+            .Where(p => p.IsActive);
+
+        if (!string.IsNullOrWhiteSpace(search))
         {
-            _context = context;
+            string term = search.Trim();
+            query = query.Where(p => p.Name.Contains(term)
+                || (p.Description != null && p.Description.Contains(term)));
         }
 
-        public async Task<PagedResult<Product>> GetActivePageAsync(string? search, int? categoryId, int page, int pageSize)
+        if (categoryId.HasValue)
         {
-            IQueryable<Product> query = _context.Products
-                .Include(p => p.Category)
-                .Where(p => p.IsActive);
-
-            if (!string.IsNullOrWhiteSpace(search))
-            {
-                string term = search.Trim();
-                query = query.Where(p => p.Name.Contains(term)
-                    || (p.Description != null && p.Description.Contains(term)));
-            }
-
-            if (categoryId.HasValue)
-            {
-                query = query.Where(p => p.CategoryId == categoryId.Value);
-            }
-
-            int total = await query.CountAsync();   // how many match, before slicing
-
-            List<Product> items = await query
-                .OrderBy(p => p.Name)
-                .ThenBy(p => p.Id)                   // tie-breaker so pages never repeat or skip items
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .ToListAsync();
-
-            return new PagedResult<Product>(items, total, page, pageSize);
+            query = query.Where(p => p.CategoryId == categoryId.Value);
         }
 
-        public async Task<Product?> GetActiveByIdAsync(int id)
+        int total = await query.CountAsync();
+
+        List<Product> items = await query
+            .OrderBy(p => p.Name)
+            .ThenBy(p => p.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        return new PagedResult<Product>(items, total, page, pageSize);
+    }
+
+    public async Task<PagedResult<Product>> GetAdminPageAsync(string? search, int? categoryId, bool? isActive, int page, int pageSize)
+    {
+        IQueryable<Product> query = _context.Products
+            .AsNoTracking()
+            .Include(p => p.Category);
+
+        if (isActive.HasValue)
         {
-            return await _context.Products
-                .Include(p => p.Category)
-                .FirstOrDefaultAsync(p => p.Id == id && p.IsActive);
+            query = query.Where(p => p.IsActive == isActive.Value);
         }
 
-        public async Task<Product?> GetByIdAsync(int id)
+        if (!string.IsNullOrWhiteSpace(search))
         {
-            return await _context.Products
-                .Include(p => p.Category)
-                .FirstOrDefaultAsync(p => p.Id == id);
+            string term = search.Trim();
+            query = query.Where(p => p.Name.Contains(term)
+                || (p.Description != null && p.Description.Contains(term)));
         }
 
-        public async Task AddAsync(Product product)
+        if (categoryId.HasValue)
         {
-            _context.Products.Add(product);
+            query = query.Where(p => p.CategoryId == categoryId.Value);
+        }
+
+        int total = await query.CountAsync();
+
+        List<Product> items = await query
+            .OrderBy(p => p.Name)
+            .ThenBy(p => p.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        return new PagedResult<Product>(items, total, page, pageSize);
+    }
+
+    public async Task<List<Product>> GetLowStockAsync(int lowThreshold)
+    {
+        return await _context.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
+            .Where(p => p.IsActive && p.Stock <= lowThreshold)
+            .OrderBy(p => p.Stock)
+            .ThenBy(p => p.Name)
+            .ToListAsync();
+    }
+
+    public async Task<Product?> GetActiveByIdAsync(int id)
+    {
+        return await _context.Products
+            .Include(p => p.Category)
+            .FirstOrDefaultAsync(p => p.Id == id && p.IsActive);
+    }
+
+    public async Task<Product?> GetByIdAsync(int id)
+    {
+        return await _context.Products
+            .Include(p => p.Category)
+            .FirstOrDefaultAsync(p => p.Id == id);
+    }
+
+    public async Task AddAsync(Product product)
+    {
+        _context.Products.Add(product);
+        await _context.SaveChangesAsync();
+    }
+
+    public async Task SaveChangesAsync()
+    {
+        try
+        {
             await _context.SaveChangesAsync();
         }
-
-        public async Task SaveChangesAsync()
+        catch (DbUpdateConcurrencyException)
         {
-            try
-            {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                throw new InvalidOperationException("This product was changed by someone else. Reload it and try again.");
-            }
+            throw new InvalidOperationException("This product was changed by someone else. Reload it and try again.");
         }
-
     }
 }

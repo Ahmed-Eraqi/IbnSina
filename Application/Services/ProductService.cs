@@ -36,6 +36,24 @@ public class ProductService
         return new PagedResult<ProductListItemDto>(items, result.Total, result.Page, result.PageSize);
     }
 
+    public async Task<PagedResult<AdminProductDto>> GetAllForAdminAsync(
+        string? search, int? categoryId, bool? isActive, int page, int pageSize)
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 50);
+
+        PagedResult<Product> result = await _productRepository.GetAdminPageAsync(search, categoryId, isActive, page, pageSize);
+
+        List<AdminProductDto> items = result.Items.Select(ToAdminDto).ToList();
+        return new PagedResult<AdminProductDto>(items, result.Total, result.Page, result.PageSize);
+    }
+
+    public async Task<List<AdminProductDto>> GetLowStockAsync()
+    {
+        List<Product> products = await _productRepository.GetLowStockAsync(_inventory.LowStockThreshold);
+        return products.Select(ToAdminDto).ToList();
+    }
+
     public async Task<ProductDetailDto?> GetByIdAsync(int id)
     {
         Product? product = await _productRepository.GetActiveByIdAsync(id);
@@ -71,7 +89,8 @@ public class ProductService
     {
         ProductPricing.ValidateDiscount(input.Price, input.DiscountPrice);
 
-        Product? product = await _productRepository.GetActiveByIdAsync(id);
+        // Uses GetByIdAsync so admins can edit hidden products too
+        Product? product = await _productRepository.GetByIdAsync(id);
         if (product == null)
             return null;
 
@@ -102,6 +121,17 @@ public class ProductService
         product.Stock = stock;
         await _productRepository.SaveChangesAsync();
         return ToDetail(product);
+    }
+
+    public async Task<AdminProductDto?> UpdateVisibilityAsync(int id, bool isActive)
+    {
+        Product? product = await _productRepository.GetByIdAsync(id);
+        if (product == null)
+            return null;
+
+        product.IsActive = isActive;
+        await _productRepository.SaveChangesAsync();
+        return ToAdminDto(product);
     }
 
     public async Task<bool> DeleteAsync(int id)
@@ -153,6 +183,23 @@ public class ProductService
             product.CategoryId,
             product.ImageUrl,
             StockStatus.From(product.Stock, _inventory.LowStockThreshold));
+    }
+
+    private AdminProductDto ToAdminDto(Product product)
+    {
+        return new AdminProductDto(
+            product.Id,
+            product.Name,
+            product.Description,
+            ProductPricing.GetEffectivePrice(product.Price, product.DiscountPrice),
+            ProductPricing.GetOriginalPrice(product.Price, product.DiscountPrice),
+            ProductPricing.GetDiscountPercent(product.Price, product.DiscountPrice),
+            product.Stock,
+            product.Category?.Name ?? "",
+            product.CategoryId,
+            product.ImageUrl,
+            StockStatus.From(product.Stock, _inventory.LowStockThreshold),
+            product.IsActive);
     }
 }
 
