@@ -20,6 +20,7 @@ public class AppDbContext : DbContext
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<Banner> Banners => Set<Banner>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {

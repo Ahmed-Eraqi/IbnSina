@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Application.Settings;
+using Infrastructure.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -68,6 +69,13 @@ builder.Services.AddSingleton(new InventorySettings
 {
     LowStockThreshold = builder.Configuration.GetValue<int>("Inventory:LowStockThreshold", 20)
 });
+
+string webRootPath = builder.Environment.WebRootPath
+    ?? Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
+
+builder.Services.AddSingleton<IFileStorageService>(
+    new LocalFileStorageService(webRootPath));
+
 builder.Services.AddSingleton<ValidationService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<CategoryService>();
@@ -79,6 +87,8 @@ builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IAdminSummaryRepository, AdminSummaryRepository>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<AdminSummaryService>();
+builder.Services.AddScoped<IBannerRepository, BannerRepository>();
+builder.Services.AddScoped<BannerService>();
 
 // Login check: how the API validates the token it receives
 builder.Services
